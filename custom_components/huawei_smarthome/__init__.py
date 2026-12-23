@@ -2,22 +2,132 @@
 
 from __future__ import annotations
 
+import asyncio
 from importlib import import_module
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from .const import CONF_ACCOUNT, CONF_SELECTED_HOME_IDS, DOMAIN, PLATFORMS
+from .const import (
+    ATTR_ACTION,
+    ATTR_SILENT,
+    ATTR_TEXT,
+    CONF_ACCOUNT,
+    CONF_SELECTED_HOME_IDS,
+    DOMAIN,
+    PLATFORMS,
+    SERVICE_SPEAKER_ACTION,
+    SPEAKER_ACTION_TTS,
+    SPEAKER_ACTION_VOICE_COMMAND,
+)
+from .device_registry import device_identifier
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import HomeAssistant, ServiceCall
     from homeassistant.helpers.device_registry import DeviceEntry
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Huawei SmartHome integration domain."""
 
-    del hass, config
+    del config
+    from homeassistant.const import ATTR_DEVICE_ID
+    import homeassistant.helpers.config_validation as cv
+    from homeassistant.exceptions import HomeAssistantError
+    import voluptuous as vol
+
+    async def handle_speaker_action(call: ServiceCall) -> None:
+        target_ids = _target_ids(call.data.get(ATTR_DEVICE_ID))
+        if not target_ids:
+            raise HomeAssistantError(
+                f"{SERVICE_SPEAKER_ACTION} requires a target device"
+            )
+        contexts = _target_contexts(hass, target_ids)
+        if not contexts:
+            raise HomeAssistantError("no targeted Huawei SmartHome device found")
+        action = call.data[ATTR_ACTION]
+        text = call.data[ATTR_TEXT]
+        silent = call.data.get(ATTR_SILENT, True)
+        unsupported = tuple(
+            context.name
+            for context in contexts
+            if action not in context.speaker_capabilities()
+        )
+        if unsupported:
+            names = ", ".join(unsupported)
+            raise HomeAssistantError(
+                f"target device(s) do not support speaker action "
+                f"{action}: {names}"
+            )
+        await asyncio.gather(
+            *(
+                context.async_send_speaker_action(
+                    action,
+                    text,
+                    silent=silent,
+                )
+                for context in contexts
+            )
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SPEAKER_ACTION):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SPEAKER_ACTION,
+            handle_speaker_action,
+            schema=vol.Schema(
+                {
+                    vol.Required(ATTR_ACTION): vol.In(
+                        (SPEAKER_ACTION_TTS, SPEAKER_ACTION_VOICE_COMMAND)
+                    ),
+                    vol.Required(ATTR_TEXT): cv.string,
+                    vol.Optional(ATTR_SILENT, default=True): cv.boolean,
+                    vol.Required(ATTR_DEVICE_ID): vol.Any(
+                        cv.string,
+                        [cv.string],
+                    ),
+                }
+            ),
+        )
     return True
+
+
+def _target_ids(value: Any) -> tuple[str, ...]:
+    """Normalize HA's device target field."""
+
+    if isinstance(value, str) and value:
+        return (value,)
+    if isinstance(value, (list, tuple, set)):
+        return tuple(item for item in value if isinstance(item, str) and item)
+    return ()
+
+
+def _target_contexts(
+    hass: HomeAssistant,
+    target_ids: tuple[str, ...],
+) -> tuple[Any, ...]:
+    """Resolve targeted HA devices to capable Huawei device contexts."""
+
+    from homeassistant.helpers import device_registry as dr
+
+    target_set = set(target_ids)
+    registry = dr.async_get(hass)
+    contexts: list[Any] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        client = getattr(entry, "runtime_data", None)
+        if client is None:
+            continue
+        for context in getattr(client, "protocol_devices", {}).values():
+            registered = registry.async_get_device(
+                identifiers={device_identifier(context.descriptor)}
+            )
+            if registered is None or registered.id not in target_set:
+                continue
+            if context.key in seen:
+                continue
+            seen.add(context.key)
+            contexts.append(context)
+    return tuple(contexts)
 
 
 async def async_setup_entry(

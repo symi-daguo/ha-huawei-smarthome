@@ -25,9 +25,9 @@ Profile: https://smarthome-drcn.dbankcdn.com/device/guide/113E/113E.json
   light.lightLux            enum R   光照强度 0-3                  → sensor 光照强度 (文本档位)
   prompt.volume             int  RW  提示音音量 0-100 (%)          → number 提示音音量
   netInfo.RSSI              int  R   -100..0 dB                   → sensor 信号强度 RSSI
+  discovery.enable          enum RW  子设备配对模式开关 (0/1)      → switch 配对模式
 
 刻意不暴露的服务（原因）：
-  discovery   子设备配对（需 productid/sn 组合，与 HA 实体模型不符，且属敏感配对操作）
   alertorEvent/lightEvent/previewAlertor/previewBell/continue IFTTT/预览类瞬时命令（已被上面的实体覆盖或无需实体）
   voiceMessage 语音留言（数组/分包数据，HF 专用，无对应 HA 实体）
   timer        本地定时器（数组结构；HA 自有自动化/定时，不应重复实现）
@@ -261,6 +261,10 @@ class Product113EAdapter:
             specs.append(
                 _make_sensor_spec("netInfo", "RSSI", "信号强度 RSSI", unit="dBm", device_class="signal_strength")
             )
+
+        # ---- 子设备配对模式 ----
+        if context.has_service("discovery"):
+            specs.append(_make_switch_spec("discovery", "enable", "配对模式"))
 
         return tuple(specs)
 

@@ -5,6 +5,13 @@ from __future__ import annotations
 DOMAIN = "huawei_smarthome"
 MANUFACTURER = "Huawei SmartHome"
 
+SERVICE_SPEAKER_ACTION = "speaker_action"
+ATTR_ACTION = "action"
+ATTR_TEXT = "text"
+ATTR_SILENT = "silent"
+SPEAKER_ACTION_TTS = "tts"
+SPEAKER_ACTION_VOICE_COMMAND = "voice_command"
+
 CONF_ACCOUNT = "account"
 CONF_USER_ID = "user_id"
 CONF_IDENTITY_FINGERPRINT = "identity_fingerprint"
@@ -58,6 +65,12 @@ PLATFORMS = (
     "water_heater",
     "lock",
     "media_player",
+    "notify",
     "text",
+    "time",
 )
 UNASSIGNED_HOME_ID = "__unassigned__"
+
+# OneConnect Bridge registers one virtual parent gateway.  Its child products
+# are user-selected and must be filtered through the gatewayId relationship.
+ONECONNECT_GATEWAY_PROD_ID = "ZG37"

@@ -44,7 +44,7 @@ HACS -> 右上角菜单 -> 自定义仓库
 添加仓库地址：
 
 ```text
-https://github.com/xiasi0/ha-huawei-smarthome
+https://github.com/duanyudan86/ha-huawei-smarthome
 ```
 
 仓库类型选择“集成（Integration）”。添加后，搜索并下载 `Huawei SmartHome`，然后重启 Home Assistant。
@@ -73,16 +73,41 @@ https://github.com/xiasi0/ha-huawei-smarthome
 - Home Assistant 已重启。
 - `manifest.json` 位于 `huawei_smarthome` 目录中。
 
-### 3. 完成登录与家庭选择
+### 3. 完成登录、验证与家庭选择
 
-按照页面提示输入华为账号和密码。登录成功后，选择需要接入的华为家庭。
+按照页面提示输入华为账号和密码。如果华为要求额外验证，集成会显示可用的验证方式：
 
-> [!IMPORTANT]
-> 设备验证仅会出现在支持华为账号登录的终端上；如出现验证，请继续输入验证码。
+- 短信验证码：选择绑定手机号，集成会请求华为发送验证码；收到后输入验证码完成验证。
+- 设备挑战码：选择已登录的华为设备推送，在该设备上查看挑战码后输入。
+
+如果登录账号是用户名或邮箱，使用短信验证码时请改用该账号绑定的手机号登录。
+
+验证成功后，选择需要接入的华为家庭。
 
 ### 4. 查看实体
 
 配置完成后，在 Huawei SmartHome 设备页面查看已创建的实体。实体由设备的产品适配器决定；没有适配器的产品不会显示实体。当前支持范围请以[已接入设备清单](docs/supported-devices.md)为准。
+
+### 5. 小艺语音服务
+
+支持相关能力的音箱适配器会声明“小艺语音”能力。通过统一服务可以执行文字播报或自然语言命令：
+
+```yaml
+service: huawei_smarthome.speaker_action
+data:
+  device_id:
+    - <Home Assistant 设备 ID>
+  action: voice_command
+  text: "今天的天气"
+  silent: false
+```
+
+`action` 支持以下值：
+
+- `tts`：文字播报；`silent` 字段会被忽略。
+- `voice_command`：调用小艺语音助手执行自然语言命令；`silent: true` 时抑制语音响应。
+
+一次调用可以选择多个设备，但所有目标设备都必须声明所选能力；否则整个调用会被拒绝，不会只执行其中一部分设备。
 
 ## 产品适配器贡献
 
